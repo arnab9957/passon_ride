@@ -251,8 +251,45 @@ Team PassionRide''';
     }
   }
 
+  /// Tour bookings reuse the [Booking] row; their ids start with `tb_`.
+  static bool isTourBooking(Booking b) => b.id.startsWith('tb_');
+
+  /// F. New tour reservation, rider → guide.
+  static String tourBookingForGuide(Booking b) {
+    final confirmed = b.normalizedStatus == BookingStatus.confirmed || b.normalizedStatus == BookingStatus.active;
+    return '''
+Hello! I have booked your guided tour through PassionRide.
+
+BOOKING DETAILS
+
+Booking ID: ${b.displayReference}
+
+Rider Name: ${_orDash(b.customerName)}
+Rider Contact: ${_orDash(b.customerPhone)}
+
+Tour: ${b.vehicleTitle}
+Start: ${formatDateTime(b.startDate)}
+End: ${formatDateTime(b.endDate)}
+
+Tour Amount: ₹${formatAmount(b.totalPrice)} (to be paid at site)
+
+Status: ${confirmed ? 'CONFIRMED' : 'PENDING APPROVAL'}
+
+Please share the meeting point and any instructions.
+
+Thank you!
+Team PassionRide''';
+  }
+
+  /// Message the customer sends the host right after booking (vehicle or tour).
+  static String messageForHostAfterBooking(Booking b) =>
+      isTourBooking(b) ? tourBookingForGuide(b) : (messageForOwner(b) ?? newRequestForOwner(b));
+
   /// The right message for the owner, based on the booking's current status.
   static String? messageForOwner(Booking b) {
+    if (isTourBooking(b) && b.normalizedStatus != BookingStatus.cancelled) {
+      return tourBookingForGuide(b);
+    }
     switch (b.normalizedStatus) {
       case BookingStatus.pending:
         return newRequestForOwner(b);

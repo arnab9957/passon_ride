@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:passon_ride/models/models.dart';
 import 'package:passon_ride/services/whatsapp_service.dart';
 
-Booking _booking({String status = 'Pending', String phone = '+91 98300-12345'}) => Booking(
-      id: 'b_1700000000000',
+Booking _booking({String status = 'Pending', String phone = '+91 98300-12345', String id = 'b_1700000000000'}) => Booking(
+      id: id,
       bookingReference: 'PR-7KQ2M9XA',
       vehicleId: 'veh_activa',
       vehicleTitle: 'Honda Activa 6G',
@@ -155,6 +155,42 @@ void main() {
       expect(await WhatsAppService(launcher: (_) async => throw Exception('no handler'))
               .shareBookingRejection(_booking(status: 'Rejected')),
           WhatsAppOpenResult.unavailable);
+    });
+  });
+
+  group('message for host after booking', () {
+    test('vehicle booking: pending request goes to the owner', () {
+      final m = WhatsAppService.messageForHostAfterBooking(_booking());
+      expect(m, contains('new booking request'));
+      expect(m, contains('Vehicle: Honda Activa 6G'));
+      expect(m, contains('PENDING APPROVAL'));
+    });
+
+    test('vehicle booking: confirmed booking uses the confirmation text', () {
+      final m = WhatsAppService.messageForHostAfterBooking(_booking(status: 'Confirmed'));
+      expect(m, contains('Status: CONFIRMED'));
+      expect(m, contains('Rina Das'));
+    });
+
+    test('tour booking (tb_ id) uses the guide template', () {
+      final b = _booking(status: 'Confirmed', id: 'tb_tour1_1700000000000');
+      expect(WhatsAppService.isTourBooking(b), isTrue);
+      final m = WhatsAppService.messageForHostAfterBooking(b);
+      expect(m, contains('booked your guided tour'));
+      expect(m, contains('Tour: Honda Activa 6G'));
+      expect(m, contains('Status: CONFIRMED'));
+      expect(m, isNot(contains('Vehicle:')));
+    });
+
+    test('opens the host number, not the customer number', () async {
+      Uri? opened;
+      final svc = WhatsAppService(launcher: (u) async {
+        opened = u;
+        return true;
+      });
+      final b = _booking(status: 'Confirmed');
+      await svc.open(phone: '98000 22222', message: WhatsAppService.messageForHostAfterBooking(b));
+      expect(opened!.path, '/919800022222');
     });
   });
 }

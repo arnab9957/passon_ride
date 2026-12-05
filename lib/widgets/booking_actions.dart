@@ -86,6 +86,23 @@ Future<void> shareBookingOnWhatsApp(
   }
 }
 
+/// Right after a booking is created, takes the customer to the host's
+/// WhatsApp chat with the booking details pre-filled. [hostPhone] should be
+/// the number from the vehicle / tour being booked.
+Future<void> openHostWhatsAppAfterBooking(
+  BuildContext context, {
+  required Booking booking,
+  required String? hostPhone,
+  WhatsAppService? service,
+}) =>
+    shareBookingOnWhatsApp(
+      context,
+      phone: hostPhone,
+      message: WhatsAppService.messageForHostAfterBooking(booking),
+      recipient: WhatsAppService.isTourBooking(booking) ? 'the guide' : 'the host',
+      service: service,
+    );
+
 Future<void> showCopyMessageFallback(BuildContext context, {required String reason, required String message}) {
   return showDialog<void>(
     context: context,

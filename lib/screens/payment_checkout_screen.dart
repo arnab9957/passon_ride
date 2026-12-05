@@ -1351,13 +1351,14 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     _showBookingProgress(context, isTour: tour != null);
     try {
     if (tour != null) {
-      await appState.createTourBooking(
+      final tourBookingId = await appState.createTourBooking(
         tour: tour,
         participantCount: 1,
         totalPrice: total,
         paymentIntentId: demoPaymentId,
         paymentMethod: 'pay_at_site',
       );
+      final tourBooking = appState.allBookings.where((b) => b.id == tourBookingId).firstOrNull;
 
       if (!mounted) return;
       _hideBookingProgress();
@@ -1370,7 +1371,13 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         orderId: 'order_pay_at_site',
         signature: 'signature_pay_at_site',
         guideName: tour.guideName,
+        booking: tourBooking,
+        guidePhone: tour.guidePhone,
       );
+      // Take the customer straight to the guide's WhatsApp chat.
+      if (tourBooking != null) {
+        await openHostWhatsAppAfterBooking(context, booking: tourBooking, hostPhone: tour.guidePhone);
+      }
     } else if (vehicle != null) {
       try {
         final booking = await appState.createBooking(
@@ -1399,6 +1406,13 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
           signature: 'signature_pay_at_site',
           passcode: booking.unlockPasscode,
           booking: booking,
+          hostPhone: _vehicleHostPhone(appState, vehicle, booking),
+        );
+        // Take the customer straight to the host's WhatsApp chat.
+        await openHostWhatsAppAfterBooking(
+          context,
+          booking: booking,
+          hostPhone: _vehicleHostPhone(appState, vehicle, booking),
         );
       } catch (e) {
         if (!mounted) return;
@@ -1415,6 +1429,13 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
       _hideBookingProgress();
       if (mounted) setState(() => _isBooking = false);
     }
+  }
+
+  /// Host's WhatsApp number: the vehicle being booked first, then the loaded
+  /// vehicle list (the booking row itself has no host phone).
+  String _vehicleHostPhone(AppState appState, Vehicle vehicle, Booking booking) {
+    final direct = vehicle.hostPhone.trim();
+    return direct.isNotEmpty ? direct : ownerPhoneFor(appState, booking);
   }
 
   bool _isBooking = false;
@@ -1771,6 +1792,7 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     required String signature,
     required String passcode,
     Booking? booking,
+    String? hostPhone,
   }) {
     // Manual-confirmation owners decide later: never call a request "confirmed".
     final isRequest = booking != null && booking.normalizedStatus == BookingStatus.pending;
@@ -1865,12 +1887,11 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
         actions: [
           if (booking != null && WhatsAppService.messageForOwner(booking) != null)
             WhatsAppButton(
-              label: 'Share with Owner on WhatsApp',
-              onPressed: () => shareBookingOnWhatsApp(
+              label: 'Message Host on WhatsApp',
+              onPressed: () => openHostWhatsAppAfterBooking(
                 ctx,
-                phone: ownerPhoneFor(appState, booking),
-                message: WhatsAppService.messageForOwner(booking)!,
-                recipient: 'the owner',
+                booking: booking,
+                hostPhone: (hostPhone ?? '').trim().isNotEmpty ? hostPhone : ownerPhoneFor(appState, booking),
               ),
             ),
           ElevatedButton(
@@ -1893,6 +1914,8 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
     required String orderId,
     required String signature,
     required String guideName,
+    Booking? booking,
+    String guidePhone = '',
   }) {
     showDialog(
       context: context,
@@ -1954,7 +1977,13 @@ class _PaymentCheckoutScreenState extends State<PaymentCheckoutScreen> {
             ],
           ),
         ),
+        actionsOverflowDirection: VerticalDirection.up,
         actions: [
+          if (booking != null)
+            WhatsAppButton(
+              label: 'Message Guide on WhatsApp',
+              onPressed: () => openHostWhatsAppAfterBooking(ctx, booking: booking, hostPhone: guidePhone),
+            ),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
